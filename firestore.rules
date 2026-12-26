@@ -1,0 +1,288 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // 1. Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ---------- Shared Primitives ----------
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isAdmin() {
+      return isVerified() && (
+        request.auth.token.email == 'adityasharma66153@gmail.com' ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    // ---------- Validation Blueprints ----------
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll(['uid', 'displayName', 'role', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['uid', 'displayName', 'role', 'createdAt', 'updatedAt']) &&
+        data.uid is string && data.uid == userId && isValidId(data.uid) &&
+        data.displayName is string && data.displayName.size() >= 2 && data.displayName.size() <= 80 &&
+        data.role in ['visitor', 'member', 'admin'] &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidUserPrivateInfo(data, userId) {
+      return data.keys().hasAll(['uid', 'email', 'updatedAt']) &&
+        data.keys().hasOnly(['uid', 'email', 'updatedAt']) &&
+        data.uid is string && data.uid == userId && isValidId(data.uid) &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 254 &&
+        data.email.matches('^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$') &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidMembershipRequest(data, userId) {
+      let hasBase = data.keys().hasAll(['uid', 'displayName', 'plan', 'status', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['uid', 'displayName', 'plan', 'status', 'note', 'createdAt', 'updatedAt']);
+      let validNote = !('note' in data) || (data.note is string && data.note.size() <= 300);
+      return hasBase && validNote &&
+        data.uid is string && data.uid == userId && isValidId(data.uid) &&
+        data.displayName is string && data.displayName.size() >= 2 && data.displayName.size() <= 80 &&
+        data.plan in ['monthly', 'annual'] &&
+        data.status in ['pending', 'approved', 'declined'] &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    // ---------- /admins/{userId} (Trusted allowlist, read-only for clients) ----------
+    match /admins/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+      allow create, update, delete: if false;
+    }
+
+    // ---------- /users/{userId} (Account metadata & role) ----------
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+
+      // Registration always creates a 'visitor' profile (verified bootstrapped admin may initialize as 'admin')
+      allow create: if isSignedIn() &&
+        isValidId(userId) &&
+        isOwner(userId) &&
+        isValidUserProfile(incoming(), userId) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        (
+          incoming().role == 'visitor' ||
+          (incoming().role == 'admin' && isAdmin())
+        );
+
+      allow update: if isSignedIn() &&
+        isValidId(userId) &&
+        isValidUserProfile(incoming(), userId) &&
+        incoming().uid == existing().uid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          // Tier 1: Owner updates display name only (never role)
+          (isOwner(userId) &&
+            incoming().role == existing().role &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'updatedAt'])) ||
+          // Tier 2: Verified Admin updates role or displayName
+          (isAdmin() &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['role', 'displayName', 'updatedAt']))
+        );
+
+      allow delete: if isAdmin() && isValidId(userId);
+
+      // ---------- /users/{userId}/private/info (Isolated PII) ----------
+      match /private/{docId} {
+        allow get: if isSignedIn() && isValidId(userId) && isValidId(docId) && docId == 'info' && (isOwner(userId) || isAdmin());
+        allow list: if false;
+
+        allow create: if isSignedIn() &&
+          isValidId(userId) &&
+          isValidId(docId) &&
+          docId == 'info' &&
+          isOwner(userId) &&
+          isValidUserPrivateInfo(incoming(), userId) &&
+          incoming().updatedAt == request.time;
+
+        allow update: if isSignedIn() &&
+          isValidId(userId) &&
+          isValidId(docId) &&
+          docId == 'info' &&
+          isValidUserPrivateInfo(incoming(), userId) &&
+          incoming().uid == existing().uid &&
+          incoming().updatedAt == request.time &&
+          (isOwner(userId) || isAdmin()) &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['email', 'updatedAt']);
+
+        allow delete: if isAdmin() && isValidId(userId) && isValidId(docId) && docId == 'info';
+      }
+    }
+
+    // ---------- /membershipRequests/{userId} (Paid upgrade requests) ----------
+    match /membershipRequests/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin() || (isSignedIn() && resource.data.uid == request.auth.uid);
+
+      // Only an existing Visitor can submit a pending membership upgrade request
+      allow create: if isSignedIn() &&
+        isValidId(userId) &&
+        isOwner(userId) &&
+        isValidMembershipRequest(incoming(), userId) &&
+        incoming().status == 'pending' &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        exists(/databases/$(database)/documents/users/$(userId)) &&
+        get(/databases/$(database)/documents/users/$(userId)).data.role == 'visitor';
+
+      allow update: if isSignedIn() &&
+        isValidId(userId) &&
+        isValidMembershipRequest(incoming(), userId) &&
+        incoming().uid == existing().uid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          // Action: Visitor updates plan/note while pending or resubmits after decline
+          (isOwner(userId) &&
+            existing().status in ['pending', 'declined'] &&
+            incoming().status == 'pending' &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['plan', 'note', 'status', 'displayName', 'updatedAt'])) ||
+          // Action: Verified Admin reviews (approval atomically ensures user role is member/admin)
+          (isAdmin() &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'note', 'updatedAt']) &&
+            (incoming().status != 'approved' ||
+              getAfter(/databases/$(database)/documents/users/$(userId)).data.role in ['member', 'admin']))
+        );
+
+      allow delete: if isSignedIn() &&
+        isValidId(userId) &&
+        (isAdmin() || (isOwner(userId) && existing().status in ['pending', 'declined']));
+    }
+
+    // ---------- /mediaItems/{itemId} (Uploaded photos, music, general files) ----------
+    function isValidMediaItem(data, itemId) {
+      let hasBase = data.keys().hasAll([
+        'id', 'ownerId', 'ownerName', 'type', 'title', 'visibility',
+        'fileName', 'mimeType', 'sizeBytes', 'createdAt', 'updatedAt'
+      ]) && data.keys().hasOnly([
+        'id', 'ownerId', 'ownerName', 'type', 'title', 'note', 'visibility',
+        'fileName', 'mimeType', 'sizeBytes', 'createdAt', 'updatedAt'
+      ]);
+      let validNote = !('note' in data) || (data.note is string && data.note.size() <= 280);
+      return hasBase && validNote &&
+        data.id is string && data.id == itemId && isValidId(data.id) &&
+        data.ownerId is string && isValidId(data.ownerId) &&
+        data.ownerName is string && data.ownerName.size() >= 2 && data.ownerName.size() <= 80 &&
+        data.type in ['photo', 'music', 'file'] &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 100 &&
+        data.visibility in ['public', 'private'] &&
+        data.fileName is string && data.fileName.size() >= 1 && data.fileName.size() <= 180 &&
+        data.mimeType is string && data.mimeType.size() >= 1 && data.mimeType.size() <= 120 &&
+        data.sizeBytes is number && data.sizeBytes >= 0 && data.sizeBytes <= 52428800 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    match /mediaItems/{itemId} {
+      allow get: if isValidId(itemId) && (
+        existing().visibility == 'public' ||
+        (isSignedIn() && existing().ownerId == request.auth.uid) ||
+        isAdmin()
+      );
+      allow list: if resource.data.visibility == 'public' ||
+        (isSignedIn() && resource.data.ownerId == request.auth.uid) ||
+        isAdmin();
+
+      allow create: if isSignedIn() &&
+        isValidId(itemId) &&
+        isValidMediaItem(incoming(), itemId) &&
+        incoming().ownerId == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+        (
+          isAdmin() ||
+          !exists(/databases/$(database)/documents/appSettings/config) ||
+          (
+            get(/databases/$(database)/documents/appSettings/config).data.uploadsEnabled == true &&
+            incoming().sizeBytes <= get(/databases/$(database)/documents/appSettings/config).data.maxUploadMb * 1048576
+          )
+        );
+
+      allow update: if isSignedIn() &&
+        isValidId(itemId) &&
+        isValidMediaItem(incoming(), itemId) &&
+        incoming().id == existing().id &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          (existing().ownerId == request.auth.uid &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['title', 'note', 'visibility', 'updatedAt'])) ||
+          (isAdmin() &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['title', 'note', 'visibility', 'updatedAt']))
+        );
+
+      // Visitors can upload & change visibility, but ONLY Members (own) or verified Admins (any) can delete
+      allow delete: if isSignedIn() &&
+        isValidId(itemId) &&
+        (
+          isAdmin() ||
+          (
+            existing().ownerId == request.auth.uid &&
+            exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+            get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role in ['member', 'admin']
+          )
+        );
+    }
+
+    // ---------- /appSettings/config (Non-PII global configuration, admin-writable only) ----------
+    function isValidAppSettings(data) {
+      let hasBase = data.keys().hasAll([
+        'uploadsEnabled', 'publicExploreEnabled', 'visitorFreeLimit', 'maxUploadMb', 'updatedAt'
+      ]) && data.keys().hasOnly([
+        'uploadsEnabled', 'publicExploreEnabled', 'visitorFreeLimit', 'maxUploadMb', 'announcement', 'updatedAt'
+      ]);
+      let validAnnouncement = !('announcement' in data) || (data.announcement is string && data.announcement.size() <= 160);
+      return hasBase && validAnnouncement &&
+        data.uploadsEnabled is bool &&
+        data.publicExploreEnabled is bool &&
+        data.visitorFreeLimit is number && data.visitorFreeLimit >= 1 && data.visitorFreeLimit <= 100 &&
+        data.maxUploadMb is number && data.maxUploadMb >= 1 && data.maxUploadMb <= 50 &&
+        data.updatedAt is timestamp;
+    }
+
+    match /appSettings/{docId} {
+      allow get: if isValidId(docId) && docId == 'config';
+      allow list: if false;
+      allow create, update: if isAdmin() &&
+        isValidId(docId) &&
+        docId == 'config' &&
+        isValidAppSettings(incoming()) &&
+        incoming().updatedAt == request.time;
+      allow delete: if false;
+    }
+  }
+}

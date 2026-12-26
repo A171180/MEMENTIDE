@@ -1,0 +1,286 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "User account metadata and role-based access tier (PII like email is isolated in private/info).",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID matching the document ID."
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80,
+          "description": "User display name shown inside the app."
+        },
+        "role": {
+          "type": "string",
+          "enum": ["visitor", "member", "admin"],
+          "description": "Access tier. Registration always defaults to visitor."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the account profile was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the last profile update."
+        }
+      },
+      "required": ["uid", "displayName", "role", "createdAt", "updatedAt"]
+    },
+    "UserPrivateInfo": {
+      "title": "UserPrivateInfo",
+      "description": "Isolated PII document storing the user's email address, strictly readable only by the owner or an admin.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Owner Firebase Auth UID."
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "minLength": 3,
+          "maxLength": 254,
+          "description": "Owner email address."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when private info was last written."
+        }
+      },
+      "required": ["uid", "email", "updatedAt"]
+    },
+    "AdminRecord": {
+      "title": "AdminRecord",
+      "description": "Trusted server-managed admin allowlist document. Never writable from client SDKs.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "UID of the administrator."
+        },
+        "assignedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when admin access was granted."
+        }
+      },
+      "required": ["uid", "assignedAt"]
+    },
+    "MembershipRequest": {
+      "title": "MembershipRequest",
+      "description": "Paid membership upgrade request submitted by a Visitor and reviewed by an Admin.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Applicant Firebase Auth UID matching the document ID."
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80,
+          "description": "Applicant display name."
+        },
+        "plan": {
+          "type": "string",
+          "enum": ["monthly", "annual"],
+          "description": "Requested membership billing cadence."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["pending", "approved", "declined"],
+          "description": "Review state. Must be pending on create."
+        },
+        "note": {
+          "type": "string",
+          "maxLength": 300,
+          "description": "Optional note from the applicant or reviewer."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the request was submitted."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the request was last updated."
+        }
+      },
+      "required": ["uid", "displayName", "plan", "status", "createdAt", "updatedAt"]
+    },
+    "MediaItem": {
+      "title": "MediaItem",
+      "description": "Metadata for an uploaded photograph, music track, or general file with public or private visibility.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Document ID matching the item identifier."
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the uploader."
+        },
+        "ownerName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80,
+          "description": "Display name of the uploader."
+        },
+        "type": {
+          "type": "string",
+          "enum": ["photo", "music", "file"],
+          "description": "Category of uploaded media."
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100,
+          "description": "User-facing title shown on the pond card and panel."
+        },
+        "note": {
+          "type": "string",
+          "maxLength": 280,
+          "description": "Optional short caption or artist note."
+        },
+        "visibility": {
+          "type": "string",
+          "enum": ["public", "private"],
+          "description": "Controls whether other visitors can see this item."
+        },
+        "fileName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 180,
+          "description": "Original uploaded file name."
+        },
+        "mimeType": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "description": "MIME type of the uploaded file."
+        },
+        "sizeBytes": {
+          "type": "number",
+          "description": "Size of the uploaded file in bytes."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when uploaded."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the last edit."
+        }
+      },
+      "required": [
+        "id",
+        "ownerId",
+        "ownerName",
+        "type",
+        "title",
+        "visibility",
+        "fileName",
+        "mimeType",
+        "sizeBytes",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "AppSettings": {
+      "title": "AppSettings",
+      "description": "Global application settings managed strictly by verified admins.",
+      "type": "object",
+      "properties": {
+        "uploadsEnabled": {
+          "type": "boolean",
+          "description": "Controls whether non-admin users can upload new media."
+        },
+        "publicExploreEnabled": {
+          "type": "boolean",
+          "description": "Controls whether the shared Explore directory is open to visitors."
+        },
+        "visitorFreeLimit": {
+          "type": "number",
+          "description": "Maximum number of uploads allowed for free Visitor accounts (1-100)."
+        },
+        "maxUploadMb": {
+          "type": "number",
+          "description": "Maximum single-file upload size in MB (1-50)."
+        },
+        "announcement": {
+          "type": "string",
+          "maxLength": 160,
+          "description": "Optional quiet notice shown across the pond and room."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the last settings update."
+        }
+      },
+      "required": [
+        "uploadsEnabled",
+        "publicExploreEnabled",
+        "visitorFreeLimit",
+        "maxUploadMb",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Non-PII account metadata and role tier, keyed by Firebase Auth UID."
+    },
+    "/users/{userId}/private/info": {
+      "schema": { "$ref": "#/entities/UserPrivateInfo" },
+      "description": "Isolated PII document holding user email, accessible strictly by owner or admin."
+    },
+    "/admins/{userId}": {
+      "schema": { "$ref": "#/entities/AdminRecord" },
+      "description": "Trusted admin allowlist. Read-only for self/admins, write-denied to clients."
+    },
+    "/membershipRequests/{userId}": {
+      "schema": { "$ref": "#/entities/MembershipRequest" },
+      "description": "Visitor requests to upgrade to the paid Member tier, keyed by applicant UID."
+    },
+    "/mediaItems/{itemId}": {
+      "schema": { "$ref": "#/entities/MediaItem" },
+      "description": "Uploaded photos, music tracks, and general files with public/private visibility."
+    },
+    "/appSettings/{docId}": {
+      "schema": { "$ref": "#/entities/AppSettings" },
+      "description": "Non-PII global settings doc (docId: config). Publicly readable, admin-only writable."
+    }
+  }
+}

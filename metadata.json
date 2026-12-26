@@ -1,0 +1,6 @@
+{
+  "name": "Stillwell",
+  "description": "A serene personal media archive for photos, music, and files with effortless public and private visibility.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
