@@ -49,7 +49,7 @@ export class ErrorBoundary extends Component<Props, State> {
               className="solid"
               onClick={() => window.location.reload()}
             >
-              Reload Stillwater
+              Reload MEMENTIDE
             </button>
           </div>
         </div>

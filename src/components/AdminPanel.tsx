@@ -174,7 +174,7 @@ export function AdminPanel({
       >
         <header className="room-top exp-top">
           <div className="room-brand">
-            <span className="room-wordmark">Stillwater</span>
+            <span className="room-wordmark">MEMENTIDE</span>
             <span className="room-sep" aria-hidden="true">
               /
             </span>
@@ -327,7 +327,7 @@ export function AdminPanel({
       className="room-overlay"
       role="dialog"
       aria-modal="true"
-      aria-label="Stillwater Admin Console"
+      aria-label="MEMENTIDE Admin Console"
     >
       <header className="room-top">
         <div className="room-brand">
@@ -337,7 +337,7 @@ export function AdminPanel({
             onClick={onClose}
             title="Return to the pond"
           >
-            Stillwater
+            MEMENTIDE
           </button>
           <span className="room-sep" aria-hidden="true">
             /

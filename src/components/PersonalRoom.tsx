@@ -133,7 +133,7 @@ export function PersonalRoom({
     profile?.displayName?.trim() ||
     user?.displayName?.trim() ||
     user?.email?.split('@')[0] ||
-    'Stillwater';
+    'MEMENTIDE';
 
   useEffect(() => {
     document.documentElement.classList.toggle('room-open', open);
@@ -384,7 +384,7 @@ export function PersonalRoom({
       className="room-overlay"
       role="dialog"
       aria-modal="true"
-      aria-label={user ? `Explore and ${displayName}'s Stillwater room` : 'Explore Stillwater'}
+      aria-label={user ? `Explore and ${displayName}'s MEMENTIDE room` : 'Explore MEMENTIDE'}
     >
       <header className="room-top">
         <div className="room-brand">
@@ -394,7 +394,7 @@ export function PersonalRoom({
             onClick={onClose}
             title="Return to the pond"
           >
-            Stillwater
+            MEMENTIDE
           </button>
           <span className="room-sep" aria-hidden="true">
             /

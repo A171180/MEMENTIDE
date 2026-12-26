@@ -1,4 +1,4 @@
-# Stillwater Security Specification
+# MEMENTIDE Security Specification
 
 ## 1. Data Invariants
 1. **Default-Deny Safety Net**: Every Firestore path is denied unless explicitly matched and authorized.

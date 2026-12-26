@@ -250,7 +250,7 @@ export function AuthModal({
         closeModal();
         onEnterRoom();
       } else {
-        setNotice('Welcome to Stillwater. A verification link has been sent to your email.');
+        setNotice('Welcome to MEMENTIDE. A verification link has been sent to your email.');
         setModalView('account');
       }
     } catch (err) {
@@ -430,7 +430,7 @@ export function AuthModal({
 
         {modalView !== 'account' && (
           <>
-            <p className="auth-eyebrow">Stillwater</p>
+            <p className="auth-eyebrow">MEMENTIDE</p>
             <h2 className="auth-title">
               {modalView === 'login'
                 ? 'Welcome back'
@@ -585,7 +585,7 @@ export function AuthModal({
                     type="text"
                     autoComplete="name"
                     maxLength={DISPLAY_NAME_MAX}
-                    placeholder="How you appear in Stillwater"
+                    placeholder="How you appear in MEMENTIDE"
                     value={displayName}
                     onChange={(e) => setDisplayName(e.target.value)}
                     disabled={loading || googleLoading}
@@ -745,7 +745,7 @@ export function AuthModal({
               <div>
                 <p className="auth-eyebrow">Account & Access</p>
                 <h2 className="auth-title auth-title-sm">
-                  {profile?.displayName || user.displayName || 'Stillwater Account'}
+                  {profile?.displayName || user.displayName || 'MEMENTIDE Account'}
                 </h2>
                 <p className="auth-email-line">
                   {user.email}

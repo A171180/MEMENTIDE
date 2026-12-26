@@ -741,7 +741,7 @@ export function ExploreOverlay({
             onClick={onClose}
             title="Return to the pond"
           >
-            Stillwater
+            MEMENTIDE
           </button>
           <span className="room-sep" aria-hidden="true">
             /

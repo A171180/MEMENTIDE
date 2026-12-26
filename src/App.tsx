@@ -653,7 +653,7 @@ function StillwaterShell() {
         >
           <main className="ui">
             <div className="brand" aria-hidden="true">
-              Stillwater
+              MEMENTIDE
             </div>
             <div className="tools">
               <div className="mode-switch" role="group" aria-label="Pond mode">
@@ -727,7 +727,7 @@ function StillwaterShell() {
             </div>
 
         <section className="intro" id="intro">
-          <h1>Stillwater</h1>
+          <h1>MEMENTIDE</h1>
         </section>
 
         <section className="hud" aria-label="Your basket">
