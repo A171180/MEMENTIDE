@@ -75,6 +75,20 @@ export interface StillwaterCallbacks {
   onSlotsChange: (kept: Set<number>, urls: string[]) => void;
 }
 
+export interface WallCardSnapshot {
+  sx: number;
+  sy: number;
+  w: number;
+  h: number;
+  rot: number;
+  cell: number;
+  y: number;
+  angle: number;
+  ring: number;
+  seed: number;
+  shade: number;
+}
+
 export interface StillwaterController {
   catchIt: (i: number) => void;
   focusCustomItem: (id: string) => void;
@@ -84,6 +98,9 @@ export interface StillwaterController {
   setMode: (mode: PondMode) => void;
   setCustomItems: (items: CustomFloatingItem[]) => void;
   setPlayingCustomId: (id: string | null) => void;
+  setWallReveal: (open: boolean, durationMs?: number) => void;
+  getWallAtlasCanvas: () => HTMLCanvasElement | null;
+  getWallCardSnapshots: () => WallCardSnapshot[];
   toggleRain: () => boolean;
   toggleSound: () => boolean;
   dispose: () => void;
@@ -293,6 +310,10 @@ export function createStillwaterScene(
   let activePutBack: () => void = () => {};
   let activeSetMode: (mode: PondMode) => void = () => {};
   let activeSetCustomItems: (items: CustomFloatingItem[]) => void = () => {};
+  let activeSetWallReveal: (open: boolean, durationMs?: number) => void =
+    () => {};
+  let activeGetWallAtlasCanvas: () => HTMLCanvasElement | null = () => null;
+  let activeGetWallCardSnapshots: () => WallCardSnapshot[] = () => [];
   const activeSetPlayingCustomId = (id: string | null) => {
     playingCustomId = id;
   };
@@ -477,6 +498,25 @@ export function createStillwaterScene(
     const m4 = new THREE.Matrix4();
     const UP = new THREE.Vector3(0, 1, 0);
 
+    interface WallTileRest {
+      pos: THREE.Vector3;
+      quat: THREE.Quaternion;
+      scale: THREE.Vector3;
+      radX: number;
+      radZ: number;
+      angle: number;
+      y: number;
+      ring: number;
+      seed: number;
+      knocked: boolean;
+    }
+    const wallTiles: WallTileRest[] = [];
+    const tmpPos = new THREE.Vector3();
+    const tmpQuat = new THREE.Quaternion();
+    const tmpScale = new THREE.Vector3();
+    const tmpTwistQ = new THREE.Quaternion();
+    const tmpEuler = new THREE.Euler();
+
     for (let i = 0; i < N; i++) {
       const th = (i * Math.PI * 2) / PER + (i % 3) * 0.012;
       const y = 0.34 + (i * PITCH) / PER;
@@ -493,6 +533,8 @@ export function createStillwaterScene(
         .addScaledVector(e, Math.sin(tilt))
         .applyAxisAngle(n, rand(-0.05, 0.05));
       const x = new THREE.Vector3().crossVectors(u, n);
+      const radX = Math.cos(th);
+      const radZ = Math.sin(th);
       m4.makeBasis(x, u, n)
         .scale(new THREE.Vector3(w, w, w))
         .setPosition(
@@ -502,6 +544,20 @@ export function createStillwaterScene(
             .addScaledVector(n, (i % 2) * 0.05),
         );
       wall.setMatrixAt(i, m4);
+      m4.decompose(tmpPos, tmpQuat, tmpScale);
+      wallTiles.push({
+        pos: tmpPos.clone(),
+        quat: tmpQuat.clone(),
+        scale: tmpScale.clone(),
+        radX,
+        radZ,
+        angle: th,
+        y,
+        ring: Math.floor(i / PER),
+        seed: rand(0, 1),
+        knocked: false,
+      });
+
       let c = 0;
       let tries = 0;
       do {
@@ -518,6 +574,132 @@ export function createStillwaterScene(
     wall.frustumCulled = false;
     wall.computeBoundingSphere();
     scene.add(wall);
+
+    // Wall reveal state drives the peeling/fanning 3D well wall during Login & overlay transitions
+    let wallReveal = 0;
+    let wallRevealFrom = 0;
+    let wallRevealTo = 0;
+    let wallRevealElapsed = 0;
+    let wallRevealDur = 1.05;
+    let wallRevealDirty = false;
+    const maxRing = Math.max(1, Math.floor((N - 1) / PER));
+
+    function applyWallReveal(progress: number) {
+      const p = clamp(progress);
+      for (let i = 0; i < N; i++) {
+        const tile = wallTiles[i];
+        if (tile.knocked) {
+          m4.makeScale(0, 0, 0);
+          wall.setMatrixAt(i, m4);
+          continue;
+        }
+        if (p <= 0.0005) {
+          m4.compose(tile.pos, tile.quat, tile.scale);
+          wall.setMatrixAt(i, m4);
+          continue;
+        }
+        const ringNorm = tile.ring / maxRing;
+        // Stagger inner-left tiles earlier so the well peels open in a spiral wave
+        const delay = clamp((1 - ringNorm) * 0.22 + tile.seed * 0.16, 0, 0.42);
+        const local = ease(clamp((p - delay) / (1 - delay)));
+
+        // Outer rings stay fanned delicately at the viewport edges behind the modal (video 00:04)
+        const outPush = local * (3.6 + ringNorm * 5.2 + tile.seed * 2.1);
+        const swirlAng = local * (0.28 + tile.seed * 0.34);
+        const cosS = Math.cos(swirlAng);
+        const sinS = Math.sin(swirlAng);
+        const baseX = tile.pos.x + tile.radX * outPush;
+        const baseZ = tile.pos.z + tile.radZ * outPush;
+        tmpPos.set(
+          baseX * cosS - baseZ * sinS + local * (1.2 + tile.seed * 2.4),
+          tile.pos.y + local * (0.4 + ringNorm * 1.4),
+          baseX * sinS + baseZ * cosS,
+        );
+
+        tmpEuler.set(
+          local * (0.35 + tile.seed * 0.55) * (tile.seed > 0.5 ? 1 : -1),
+          local * (0.45 + tile.seed * 0.65),
+          local * (0.28 + tile.seed * 0.42) * (tile.seed > 0.5 ? -1 : 1),
+        );
+        tmpTwistQ.setFromEuler(tmpEuler);
+        tmpQuat.copy(tile.quat).multiply(tmpTwistQ);
+
+        const sFactor = 1 + local * (0.14 + ringNorm * 0.22);
+        tmpScale.copy(tile.scale).multiplyScalar(sFactor);
+        m4.compose(tmpPos, tmpQuat, tmpScale);
+        wall.setMatrixAt(i, m4);
+      }
+      wall.instanceMatrix.needsUpdate = true;
+    }
+
+    activeSetWallReveal = (open: boolean, durationMs = 1100) => {
+      const target = open ? 1 : 0;
+      if (REDUCED) {
+        wallReveal = target;
+        wallRevealFrom = target;
+        wallRevealTo = target;
+        wallRevealDirty = false;
+        applyWallReveal(target);
+        return;
+      }
+      wallRevealFrom = wallReveal;
+      wallRevealTo = target;
+      wallRevealElapsed = 0;
+      wallRevealDur = Math.max(0.25, durationMs / 1000);
+      wallRevealDirty = Math.abs(wallRevealTo - wallRevealFrom) > 0.001;
+    };
+
+    activeGetWallAtlasCanvas = () => wallC;
+
+    const projCenter = new THREE.Vector3();
+    const projRight = new THREE.Vector3();
+    const projUp = new THREE.Vector3();
+    activeGetWallCardSnapshots = (): WallCardSnapshot[] => {
+      camera.updateMatrixWorld();
+      const vw = window.innerWidth;
+      const vh = window.innerHeight;
+      const out: WallCardSnapshot[] = [];
+      for (let i = 0; i < N; i++) {
+        const tile = wallTiles[i];
+        if (tile.knocked) continue;
+
+        projCenter.copy(tile.pos).project(camera);
+        if (projCenter.z < -1 || projCenter.z > 1) continue;
+        const sx = (projCenter.x * 0.5 + 0.5) * vw;
+        const sy = (-projCenter.y * 0.5 + 0.5) * vh;
+        if (sx < -220 || sx > vw + 220 || sy < -220 || sy > vh + 220) continue;
+
+        m4.compose(tile.pos, tile.quat, tile.scale);
+        projRight.set(0.5, 0, 0).applyMatrix4(m4).project(camera);
+        projUp.set(0, (9 / 16) * 0.5, 0).applyMatrix4(m4).project(camera);
+
+        const rx = (projRight.x * 0.5 + 0.5) * vw - sx;
+        const ry = (-projRight.y * 0.5 + 0.5) * vh - sy;
+        const ux = (projUp.x * 0.5 + 0.5) * vw - sx;
+        const uy = (-projUp.y * 0.5 + 0.5) * vh - sy;
+
+        const w = Math.hypot(rx, ry) * 2;
+        const h = Math.hypot(ux, uy) * 2;
+        if (w < 26 || h < 18) continue;
+
+        const rot = Math.atan2(ry, rx);
+        const depth = clamp(tile.y / 22, 0, 1);
+        out.push({
+          sx,
+          sy,
+          w,
+          h,
+          rot,
+          cell: Math.floor(cells[i] + 0.5),
+          y: tile.y,
+          angle: tile.angle,
+          ring: tile.ring / maxRing,
+          seed: tile.seed,
+          shade: lerp(0.46, 1, depth),
+        });
+      }
+      return out;
+    };
 
     {
       const backGeo = new THREE.CylinderGeometry(
@@ -1720,6 +1902,7 @@ export function createStillwaterScene(
         seed: rand(0, 9),
         landed: 0,
       });
+      if (wallTiles[id]) wallTiles[id].knocked = true;
       m4.makeScale(0, 0, 0);
       wall.setMatrixAt(id, m4);
       wall.instanceMatrix.needsUpdate = true;
@@ -2559,7 +2742,26 @@ export function createStillwaterScene(
         }
       }
 
-      const wallOn = ptr.on && !focus && !(pondness > 0.9 && ptr.inPond);
+      if (wallRevealDirty) {
+        wallRevealElapsed += dt;
+        const rawP = clamp(wallRevealElapsed / wallRevealDur);
+        const easedP =
+          wallRevealTo > wallRevealFrom
+            ? 1 - Math.pow(1 - rawP, 2.2)
+            : rawP * rawP * (3 - 2 * rawP);
+        wallReveal = lerp(wallRevealFrom, wallRevealTo, easedP);
+        applyWallReveal(wallReveal);
+        if (rawP >= 1) {
+          wallReveal = wallRevealTo;
+          wallRevealDirty = false;
+        }
+      }
+
+      const wallOn =
+        wallReveal < 0.05 &&
+        ptr.on &&
+        !focus &&
+        !(pondness > 0.9 && ptr.inPond);
       if (wallOn && frames % 2 === 0) pickWall();
       if (!wallOn) wallId = -1;
       lift = damp(lift, wallOn && wallId >= 0 ? 1 : 0, 6, dt);
@@ -2659,6 +2861,11 @@ export function createStillwaterScene(
     setPlayingCustomId: (id: string | null) => {
       activeSetPlayingCustomId(id);
     },
+    setWallReveal: (open: boolean, durationMs?: number) => {
+      activeSetWallReveal(open, durationMs);
+    },
+    getWallAtlasCanvas: () => activeGetWallAtlasCanvas(),
+    getWallCardSnapshots: () => activeGetWallCardSnapshots(),
     toggleRain: () => {
       raining = !raining;
       sound.rain(raining);

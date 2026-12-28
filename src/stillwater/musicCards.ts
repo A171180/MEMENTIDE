@@ -20,7 +20,7 @@ export interface MusicCardAsset {
 }
 
 /**
- * Editable list of the 4 floating vinyl music discs shown in Music mode.
+ * Editable list of the 8 floating vinyl music discs shown in Music mode.
  * Update title, artist, imageUrl (cover art), or audioUrl here to change a disc.
  * Drop audio files into /public/assets/music/ and set audioUrl to '/assets/music/<file>.mp3'.
  */
@@ -68,5 +68,49 @@ export const MUSIC_CARDS: MusicCardAsset[] = [
     fileName: '52-bars.png',
     aspect: 'portrait',
     coverCrop: { x: 0.155, y: 0.055, w: 0.69, h: 0.40 },
+  },
+  {
+    id: 'card_a_fool_for_you',
+    title: 'A Fool for You',
+    artist: 'Shau Evans',
+    timestamp: '2:20 / −1:23',
+    imageUrl: '/assets/music/a-fool-for-you.png',
+    audioUrl: null,
+    fileName: 'a-fool-for-you.png',
+    aspect: 'portrait',
+    coverCrop: { x: 0.06, y: 0.0, w: 0.88, h: 0.49 },
+  },
+  {
+    id: 'card_pal_pal',
+    title: 'Pal Pal',
+    artist: 'Afusic, AliSoomroMusic',
+    timestamp: '1:27 / −1:00',
+    imageUrl: '/assets/music/pal-pal.png',
+    audioUrl: null,
+    fileName: 'pal-pal.png',
+    aspect: 'portrait',
+    coverCrop: { x: 0.10, y: 0.078, w: 0.80, h: 0.45 },
+  },
+  {
+    id: 'card_now_playing',
+    title: 'Now Playing',
+    artist: 'Your Favorite Playlist',
+    timestamp: '05.55 / 24.30',
+    imageUrl: '/assets/music/now-playing.png',
+    audioUrl: null,
+    fileName: 'now-playing.png',
+    aspect: 'portrait',
+    coverCrop: { x: 0.225, y: 0.298, w: 0.55, h: 0.174 },
+  },
+  {
+    id: 'card_die_for_you',
+    title: 'Die For You',
+    artist: 'The Weeknd',
+    timestamp: '0:04 / −4:16',
+    imageUrl: '/assets/music/die-for-you.png',
+    audioUrl: null,
+    fileName: 'die-for-you.png',
+    aspect: 'portrait',
+    coverCrop: { x: 0.138, y: 0.14, w: 0.724, h: 0.408 },
   },
 ];

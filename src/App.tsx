@@ -5,6 +5,7 @@ import { AuthModal } from './components/AuthModal';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { LibraryModal } from './components/LibraryModal';
 import { PersonalRoom, type RoomSection } from './components/PersonalRoom';
+import { WallSweepCurtain } from './components/WallSweepCurtain';
 import { AuthProvider, useAuth, type AuthModalView } from './context/AuthContext';
 import { ROLE_META } from './firebase/authTypes';
 import {
@@ -34,11 +35,13 @@ import { MUSIC_CARDS, type MusicCardAsset } from './stillwater/musicCards';
 
 type FlipPhase = 'closed' | 'opening' | 'open' | 'closing';
 
-function getFlipDurationMs(): number {
-  if (typeof window === 'undefined') return 850;
+function getFlipDurationMs(isClosing = false): number {
+  if (typeof window === 'undefined') return isClosing ? 900 : 1150;
   return window.matchMedia('(prefers-reduced-motion: reduce)').matches
     ? 280
-    : 850;
+    : isClosing
+      ? 900
+      : 1150;
 }
 
 function formatAudioClock(seconds: number): string {
@@ -144,26 +147,30 @@ function StillwaterShell() {
     };
   }, []);
 
-  // Safety sync: if sign-out closes AuthModal directly, return page cleanly
+  // Safety sync: if sign-out closes AuthModal directly, return page and photo wall cleanly
   useEffect(() => {
     if (flipPhase === 'open' && !anyOverlayOpen && !flipLockRef.current) {
+      ctrlRef.current?.setWallReveal(false, 420);
       setFlipPhase('closed');
     }
   }, [flipPhase, anyOverlayOpen]);
 
-  const scheduleFlipDone = useCallback((cb: () => void) => {
-    if (flipTimerRef.current !== null) {
-      window.clearTimeout(flipTimerRef.current);
-    }
-    const duration = getFlipDurationMs();
-    flipLockRef.current = true;
-    flipTimerRef.current = window.setTimeout(() => {
-      flipTimerRef.current = null;
-      flipLockRef.current = false;
-      cb();
-    }, duration);
-    return duration;
-  }, []);
+  const scheduleFlipDone = useCallback(
+    (isClosing: boolean, cb: () => void) => {
+      if (flipTimerRef.current !== null) {
+        window.clearTimeout(flipTimerRef.current);
+      }
+      const duration = getFlipDurationMs(isClosing);
+      flipLockRef.current = true;
+      flipTimerRef.current = window.setTimeout(() => {
+        flipTimerRef.current = null;
+        flipLockRef.current = false;
+        cb();
+      }, duration);
+      return duration;
+    },
+    [],
+  );
 
   const openPageWithFlip = useCallback(
     (activate: () => void) => {
@@ -172,9 +179,12 @@ function StillwaterShell() {
         activate();
         return;
       }
-      activate();
+      const duration = getFlipDurationMs(false);
+      // Capture snapshots & peel the real 3D photo wall immediately before mounting the modal underneath
+      ctrlRef.current?.setWallReveal(true, duration);
       setFlipPhase('opening');
-      scheduleFlipDone(() => {
+      activate();
+      scheduleFlipDone(false, () => {
         setFlipPhase('open');
       });
     },
@@ -185,6 +195,7 @@ function StillwaterShell() {
     (afterClose?: () => void) => {
       if (flipLockRef.current) return;
       if (flipPhase !== 'open') {
+        ctrlRef.current?.setWallReveal(false, 280);
         closeModal();
         setLibraryOpen(false);
         setRoomOpen(false);
@@ -193,8 +204,10 @@ function StillwaterShell() {
         afterClose?.();
         return;
       }
+      const duration = getFlipDurationMs(true);
+      ctrlRef.current?.setWallReveal(false, duration);
       setFlipPhase('closing');
-      scheduleFlipDone(() => {
+      scheduleFlipDone(true, () => {
         closeModal();
         setLibraryOpen(false);
         setRoomOpen(false);
@@ -762,6 +775,33 @@ function StillwaterShell() {
         </section>
 
         <div className="stage-atmo" role="group" aria-label="Pond atmosphere">
+          <div className="time stage-time">
+            <button
+              type="button"
+              className="time-toggle"
+              aria-pressed={timeVal >= 0.66}
+              aria-label={
+                timeVal >= 0.66 ? 'Switch to day light' : 'Switch to night light'
+              }
+              title={
+                timeVal >= 0.66 ? 'Switch to day' : 'Switch to night'
+              }
+              onClick={() => ctrlRef.current?.setDay(timeVal >= 0.66 ? 0.12 : 0.92)}
+            >
+              {timeVal >= 0.66 ? 'Night' : 'Day'}
+            </button>
+            <input
+              id="time"
+              type="range"
+              min={0}
+              max={1}
+              step={0.01}
+              value={timeVal}
+              aria-label="Time of day"
+              onChange={handleTime}
+            />
+            <output htmlFor="time">{timeName}</output>
+          </div>
           <button
             id="rain"
             type="button"
@@ -1136,6 +1176,12 @@ function StillwaterShell() {
       <AuthModal
         onEnterRoom={() => handleEnterRoom('photos')}
         onRequestClose={() => closePageWithFlip()}
+      />
+
+      <WallSweepCurtain
+        phase={flipPhase}
+        durationMs={getFlipDurationMs(flipPhase === 'closing')}
+        ctrlRef={ctrlRef}
       />
 
       <audio
